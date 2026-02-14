@@ -1,197 +1,216 @@
-/* global pdfjsLib, $ */
+// Quran Reader - Offline RTL Flipbook (no external libs)
+//
+// Controls:
+// - Click LEFT = Forward (next page)
+// - Click RIGHT = Back (previous page)
+// - Keyboard: ← Forward, → Back
 
 (() => {
-  const PDF_URL = 'assets/book.pdf';
+  const TOTAL_PAGES = 74;
+  const PAGE_PREFIX = 'assets/pages/page';
+  const PAGE_SUFFIX = '.webp';
 
-  // IMPORTANT: worker version must match pdf.js version.
-  pdfjsLib.GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.worker.min.js';
+  const card = document.getElementById('card');
+  const stage = document.getElementById('stage');
 
-  const $flipbook = $('#flipbook');
-  const loader = document.getElementById('loader');
-  const loaderText = document.getElementById('loaderText');
-  const pageIndicator = document.getElementById('pageIndicator');
+  const frontImg = document.getElementById('frontImg');
+  const backImg  = document.getElementById('backImg');
+  const frontLabel = document.getElementById('frontLabel');
+  const backLabel  = document.getElementById('backLabel');
 
-  const rendered = new Set(); // page numbers (1-based)
-  let pdfDoc = null;
-  let numPages = 0;
+  const status = document.getElementById('status');
 
-  function showLoader(text) {
-    loaderText.textContent = text || 'Loading…';
-    loader.style.display = 'grid';
-  }
-  function hideLoader() {
-    loader.style.display = 'none';
-  }
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const pageInput = document.getElementById('pageInput');
+  const goBtn = document.getElementById('goBtn');
 
-  function currentBookSize() {
-    // Turn.js expects total book width + height (not per-page width)
-    const rect = $flipbook[0].getBoundingClientRect();
-    return { w: Math.max(320, rect.width), h: Math.max(420, rect.height) };
-  }
+  const tapZones = document.getElementById('tapZones');
+  const leftZone = tapZones.querySelector('.zone-left');
+  const rightZone = tapZones.querySelector('.zone-right');
 
-  async function renderPage(pageNum) {
-    if (rendered.has(pageNum)) return;
+  let current = 1;
+  let isAnimating = false;
 
-    const pageDiv = document.querySelector(`.page[data-page="${pageNum}"]`);
-    if (!pageDiv) return;
-
-    const canvas = pageDiv.querySelector('canvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
-
-    const page = await pdfDoc.getPage(pageNum);
-
-    // Render at decent resolution (devicePixelRatio aware)
-    const dpr = window.devicePixelRatio || 1;
-    const { h } = currentBookSize();
-    const desiredHeightPx = Math.floor(h * dpr); // render roughly at book height
-
-    const vp1 = page.getViewport({ scale: 1 });
-    const scale = desiredHeightPx / vp1.height;
-    const viewport = page.getViewport({ scale });
-
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-
-    // Clear + render
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    await page.render({ canvasContext: ctx, viewport }).promise;
-
-    rendered.add(pageNum);
+  function clamp(n) {
+    return Math.max(1, Math.min(TOTAL_PAGES, n));
   }
 
-  function makePages(total) {
-    // Create all page containers up-front (lazy render canvases as user flips)
-    const frag = document.createDocumentFragment();
+  function pageUrl(n) {
+    const s = String(n).padStart(3, '0');
+    return `${PAGE_PREFIX}${s}${PAGE_SUFFIX}`;
+  }
 
-    for (let i = 1; i <= total; i++) {
-      const page = document.createElement('div');
-      page.className = 'page';
-      page.dataset.page = String(i);
+  function setDisabled(disabled) {
+    prevBtn.disabled = disabled || current <= 1;
+    nextBtn.disabled = disabled || current >= TOTAL_PAGES;
+    goBtn.disabled = disabled;
+    pageInput.disabled = disabled;
+  }
 
-      const inner = document.createElement('div');
-      inner.className = 'page-inner';
+  function setStatus(text) {
+    status.textContent = text;
+  }
 
-      const canvas = document.createElement('canvas');
-      canvas.setAttribute('aria-label', `PDF page ${i}`);
+  function preload(n) {
+    if (n < 1 || n > TOTAL_PAGES) return;
+    const img = new Image();
+    img.src = pageUrl(n);
+  }
 
-      inner.appendChild(canvas);
+  function updateFront() {
+    frontImg.src = pageUrl(current);
+    frontLabel.textContent = `Page ${current} / ${TOTAL_PAGES}`;
+    pageInput.value = String(current);
+    setStatus(`Ready • Page ${current} / ${TOTAL_PAGES}`);
+    setDisabled(false);
 
-      const label = document.createElement('div');
-      label.className = 'pageno';
-      label.textContent = `Page ${i}`;
+    // preload neighbors for snappy flips
+    preload(current + 1);
+    preload(current - 1);
+  }
 
-      page.appendChild(inner);
-      page.appendChild(label);
+  async function ensureImageLoads(imgEl, url) {
+    return new Promise((resolve, reject) => {
+      const tmp = new Image();
+      tmp.onload = () => resolve(true);
+      tmp.onerror = () => reject(new Error('Image failed to load: ' + url));
+      tmp.src = url;
+    });
+  }
 
-      frag.appendChild(page);
+  async function flipTo(target, dir) {
+    if (isAnimating) return;
+    target = clamp(target);
+    if (target === current) return;
+
+    isAnimating = true;
+    setDisabled(true);
+    setStatus('Flipping…');
+
+    const nextUrl = pageUrl(target);
+    backImg.src = nextUrl;
+    backLabel.textContent = `Page ${target} / ${TOTAL_PAGES}`;
+
+    // Set flip origin and direction
+    // For RTL "forward", we flip from the LEFT edge.
+    card.style.transformOrigin = (dir < 0) ? 'left center' : 'right center';
+
+    try {
+      await ensureImageLoads(backImg, nextUrl);
+    } catch (e) {
+      console.error(e);
+      setStatus('Failed to load page image. Make sure assets/pages exist.');
+      isAnimating = false;
+      setDisabled(false);
+      return;
     }
 
-    $flipbook.empty().append(frag);
+    // Trigger animation
+    const angle = 180 * dir; // dir = -1 forward, +1 back
+    card.style.transform = `rotateY(${angle}deg)`;
+
+    const onDone = () => {
+      card.removeEventListener('transitionend', onDone);
+
+      // Update current page + reset transform
+      current = target;
+      card.style.transition = 'none';
+      card.style.transform = 'rotateY(0deg)';
+
+      // Swap front to the new page
+      frontImg.src = nextUrl;
+      frontLabel.textContent = `Page ${current} / ${TOTAL_PAGES}`;
+      pageInput.value = String(current);
+
+      // clear back to avoid flash on some GPUs
+      backImg.removeAttribute('src');
+
+      // force reflow then restore transition
+      void card.offsetHeight;
+      card.style.transition = '';
+
+      isAnimating = false;
+      setDisabled(false);
+      setStatus(`Ready • Page ${current} / ${TOTAL_PAGES}`);
+
+      preload(current + 1);
+      preload(current - 1);
+    };
+
+    card.addEventListener('transitionend', onDone);
   }
 
-  function initTurn() {
-    const { w, h } = currentBookSize();
-
-    // NOTE: Turn.js supports RTL via option/dir/CSS. We set all three.
-    // Option reference: turnjs docs show direction: "rtl".
-    $flipbook.turn({
-      width: w,
-      height: h,
-      autoCenter: true,
-      display: 'double',
-      acceleration: true,
-      gradients: true,
-      direction: 'rtl' // if unsupported in your build, dir="rtl" + CSS still helps
-    });
-
-    // Keep it responsive
-    window.addEventListener('resize', () => {
-      const { w: nw, h: nh } = currentBookSize();
-      try { $flipbook.turn('size', nw, nh); } catch (e) {}
-      // Re-render current spread at new size for sharper view
-      const p = $flipbook.turn('page');
-      renderAround(p);
-    });
+  function next() {
+    if (current >= TOTAL_PAGES) return;
+    // Forward in RTL: click LEFT, ArrowLeft
+    flipTo(current + 1, -1);
   }
 
-  async function renderAround(currentPage) {
-    // Render current spread + neighbors
-    const targets = new Set([
-      currentPage,
-      currentPage + 1,
-      currentPage - 1,
-      currentPage + 2,
-      currentPage - 2,
-    ]);
-
-    const safe = [...targets].filter(p => p >= 1 && p <= numPages);
-    // Render sequentially to keep memory stable
-    for (const p of safe) {
-      await renderPage(p);
-    }
+  function prev() {
+    if (current <= 1) return;
+    flipTo(current - 1, +1);
   }
 
-  function wireNavigation() {
-    // Click behavior requested:
-    // - Click LEFT side -> move FORWARD (next page)
-    // - Click RIGHT side -> move BACK (previous page)
-    // (Works well for RTL reading.)
-    $flipbook.on('click', function (e) {
-      const rect = this.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const isLeftHalf = x < rect.width / 2;
-
-      if (isLeftHalf) {
-        $(this).turn('next');
-      } else {
-        $(this).turn('previous');
-      }
-    });
-
-    // Keyboard (← forward, → back) to match RTL reading
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') $flipbook.turn('next');
-      if (e.key === 'ArrowRight') $flipbook.turn('previous');
-    });
-
-    // Update indicator + lazy render
-    $flipbook.on('turning', function (event, page) {
-      pageIndicator.textContent = `Page ${page} / ${numPages}`;
-    });
-
-    $flipbook.on('turned', async function (event, page) {
-      await renderAround(page);
-    });
-  }
-
-  async function main() {
-    showLoader('Loading PDF…');
-
-    pdfDoc = await pdfjsLib.getDocument(PDF_URL).promise;
-    numPages = pdfDoc.numPages;
-
-    showLoader(`Preparing pages (1/${numPages})…`);
-    makePages(numPages);
-
-    // init book
-    initTurn();
-    wireNavigation();
-
-    // start at page 1 (on the right in RTL)
-    $flipbook.turn('page', 1);
-    pageIndicator.textContent = `Page 1 / ${numPages}`;
-
-    showLoader('Rendering first pages…');
-    await renderAround(1);
-
-    hideLoader();
-  }
-
-  main().catch((err) => {
-    console.error(err);
-    showLoader('Failed to load. Make sure you run via a local web server (not file://).');
+  // Tap zones: LEFT half = forward, RIGHT half = back
+  leftZone.addEventListener('click', (e) => {
+    e.preventDefault();
+    next();
   });
+  rightZone.addEventListener('click', (e) => {
+    e.preventDefault();
+    prev();
+  });
+
+  // Buttons
+  nextBtn.addEventListener('click', next);
+  prevBtn.addEventListener('click', prev);
+
+  // Keyboard: ← forward, → back (RTL)
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') next();
+    if (e.key === 'ArrowRight') prev();
+  });
+
+  // Go to page
+  goBtn.addEventListener('click', () => {
+    const n = clamp(parseInt(pageInput.value || '1', 10));
+    const dir = (n > current) ? -1 : +1;
+    flipTo(n, dir);
+  });
+  pageInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') goBtn.click();
+  });
+
+  // Support URL param ?page=12
+  function getInitialPage() {
+    const params = new URLSearchParams(window.location.search);
+    const p = parseInt(params.get('page') || '1', 10);
+    if (Number.isFinite(p)) return clamp(p);
+    return 1;
+  }
+
+  // Basic swipe (mobile)
+  let touchStartX = null;
+  stage.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+  }, { passive: true });
+
+  stage.addEventListener('touchend', (e) => {
+    if (touchStartX === null) return;
+    const endX = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientX : touchStartX;
+    const dx = endX - touchStartX;
+    touchStartX = null;
+
+    // swipe left-to-right = forward in RTL (like pulling page)
+    if (dx > 60) next();
+    if (dx < -60) prev();
+  }, { passive: true });
+
+  // Init
+  setStatus('Loading…');
+  setDisabled(true);
+  current = getInitialPage();
+  updateFront();
 })();

@@ -2,38 +2,62 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>RTL Flipbook (PDF)</title>
-
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Quran Reader (RTL Flip)</title>
   <link rel="stylesheet" href="css/styles.css" />
-
-  <!-- Libraries (loaded from CDN). Internet connection required unless you download these locally. -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/turn.js/3/turn.min.js"></script>
-
-  <!-- PDF.js (must match worker version) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.min.js"></script>
+  <link rel="icon" href="favicon.ico" />
 </head>
 
 <body>
   <header class="topbar">
-    <div class="title">📖 Quran Flipbook (RTL)</div>
-    <div class="hint">Click LEFT = forward • Click RIGHT = back • Use ← / →</div>
-  </header>
-
-  <main class="stage">
-    <div class="loader" id="loader">
-      <div class="spinner"></div>
-      <div class="loader-text" id="loaderText">Loading PDF…</div>
+    <div class="brand">
+      <div class="title">📖 Quran Reader</div>
+      <div class="subtitle">RTL • 3D Flip • Offline</div>
     </div>
 
-    <div class="book-wrap">
-      <div id="flipbook" class="flipbook" dir="rtl" aria-label="Flipbook"></div>
+    <div class="controls">
+      <button id="prevBtn" class="btn" type="button" title="Back (Right click or →)">⟲ Back</button>
+
+      <div class="pager">
+        <label class="pager-label" for="pageInput">Page</label>
+        <input id="pageInput" type="number" min="1" max="74" step="1" inputmode="numeric" />
+        <span class="pager-total">/ 74</span>
+        <button id="goBtn" class="btn secondary" type="button">Go</button>
+      </div>
+
+      <button id="nextBtn" class="btn" type="button" title="Forward (Left click or ←)">Forward ⟳</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="hint">
+      Click <b>LEFT</b> side = forward • Click <b>RIGHT</b> side = back • Keyboard: <b>←</b> forward, <b>→</b> back
+    </div>
+
+    <div class="flip-stage" id="stage" aria-label="Flipbook stage">
+      <div class="book-shell" aria-hidden="true"></div>
+
+      <div class="flip-card" id="card" role="img" aria-label="Page">
+        <div class="side front">
+          <img id="frontImg" alt="Current page" />
+          <div class="pageno" id="frontLabel"></div>
+        </div>
+
+        <div class="side back">
+          <img id="backImg" alt="Next/Previous page" />
+          <div class="pageno" id="backLabel"></div>
+        </div>
+      </div>
+
+      <div class="tap-zones" id="tapZones" aria-hidden="true">
+        <div class="zone zone-left"></div>
+        <div class="zone zone-right"></div>
+      </div>
     </div>
   </main>
 
   <footer class="footer">
-    <span id="pageIndicator">Page 1</span>
+    <span id="status">Loading…</span>
   </footer>
 
   <script src="js/app.js"></script>

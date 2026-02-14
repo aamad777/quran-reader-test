@@ -1,35 +1,34 @@
-# RTL Flipbook (PDF -> 3D Page Flip)
+# Quran Reader (Offline RTL Flipbook)
 
-This is a small **static web app** that renders your PDF pages using **PDF.js** and shows them with a **3D page flip** effect using **Turn.js**.
+This is a **self-contained** static web app:
+- ✅ **No CDN**
+- ✅ Works on corporate networks (no internet needed)
+- ✅ 3D flip effect
+- ✅ **RTL navigation**
+  - Click **LEFT** = forward
+  - Click **RIGHT** = back
+  - Keyboard: **←** forward, **→** back
 
-## Features
-- ✅ 3D page flip
-- ✅ **Right-to-left** book layout (`dir="rtl"` + Turn.js direction)
-- ✅ **Click LEFT = forward**, click RIGHT = back
-- ✅ Keyboard: **← forward**, **→ back**
-- ✅ Lazy rendering for better performance
-
-## How to run (local)
-You must run it from a local web server (PDF.js will not work reliably with `file://` due to browser security).
-
-From the folder that contains `index.html`:
-
+## Run on Ubuntu
 ```bash
+cd quran-reader-test
 python3 -m http.server 8091
 ```
 
-Then open:
-`http://localhost:8091`
+Open:
+- On same machine: `http://localhost:8091`
+- From another PC: `http://<SERVER_IP>:8091`
 
-(Port **8091** is used to avoid common ports like 80/8080.)
+## Files
+- `index.html`
+- `css/styles.css`
+- `js/app.js`
+- `assets/pages/page001.webp ... page074.webp`
+- `assets/book.pdf` (reference copy)
 
-## Replace the PDF
-Put your PDF inside `assets/` and name it `book.pdf` (or change `PDF_URL` in `js/app.js`).
+## Replace your existing repo with this project
+Copy these folders/files into your repo root and commit/push.
 
-## Notes
-- The libraries are loaded from CDN:
-  - jQuery
-  - Turn.js
-  - PDF.js + PDF.worker
-If you want to use it fully offline, download those files locally and update the `<script>` tags + `workerSrc`.
-
+## Change the book
+If you generate new page images, keep the naming:
+`assets/pages/page001.webp` ... and update `TOTAL_PAGES` inside `js/app.js`.

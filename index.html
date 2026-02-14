@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RTL Flipbook (PDF)</title>
+
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <!-- Libraries (loaded from CDN). Internet connection required unless you download these locally. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/turn.js/3/turn.min.js"></script>
+
+  <!-- PDF.js (must match worker version) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.6.347/pdf.min.js"></script>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="title">📖 Quran Flipbook (RTL)</div>
+    <div class="hint">Click LEFT = forward • Click RIGHT = back • Use ← / →</div>
+  </header>
+
+  <main class="stage">
+    <div class="loader" id="loader">
+      <div class="spinner"></div>
+      <div class="loader-text" id="loaderText">Loading PDF…</div>
+    </div>
+
+    <div class="book-wrap">
+      <div id="flipbook" class="flipbook" dir="rtl" aria-label="Flipbook"></div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span id="pageIndicator">Page 1</span>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
